@@ -31,8 +31,10 @@ package com.google.protobuf.gradle
 import com.google.gradle.osdetector.OsDetector
 import groovy.transform.CompileStatic
 import org.gradle.api.NamedDomainObjectContainer
+import org.gradle.api.NamedDomainObjectProvider
 import org.gradle.api.Project
 import org.gradle.api.artifacts.Configuration
+import org.gradle.api.provider.Provider
 import org.gradle.util.GradleVersion
 
 /**
@@ -65,7 +67,7 @@ class ToolsLocator {
   }
 
   ToolsLocator(Project project) {
-    protoc = new ExecutableLocator('protoc')
+    protoc = new ExecutableLocator('protoc', project.objects)
     plugins = project.container(ExecutableLocator)
   }
 
@@ -77,15 +79,15 @@ class ToolsLocator {
    * spec, downloads the artifact, and point to the local path.
    */
   void resolve(Project project) {
-    if (protoc.artifact != null) {
+    if (protoc.hasArtifact()) {
       resolveLocator(project, protoc)
-    } else if (protoc.path == null) {
+    } else if (!protoc.hasPath()) {
       protoc.path = 'protoc'
     }
     for (ExecutableLocator pluginLocator in plugins) {
-      if (pluginLocator.artifact != null) {
+      if (pluginLocator.hasArtifact()) {
         resolveLocator(project, pluginLocator)
-      } else if (pluginLocator.path == null) {
+      } else if (!pluginLocator.hasPath()) {
         pluginLocator.path = "protoc-gen-${pluginLocator.name}"
       }
     }
@@ -93,22 +95,24 @@ class ToolsLocator {
 
   private void resolveLocator(Project project, ExecutableLocator locator) {
     // create a project configuration dependency for the artifact
-    Configuration config = project.configurations.create("protobufToolsLocator_${locator.name}") { Configuration conf ->
+    NamedDomainObjectProvider<Configuration> config = project.configurations.register("protobufToolsLocator_${locator.name}") { Configuration conf ->
       // `Configuration.setVisible(boolean)` is deprecated as of Gradle 9.8 (and inert since 9.0),
       if (GradleVersion.current() < GradleVersion.version('9.0')) {
         conf.visible = false
       }
       conf.transitive = false
     }
-    String groupId, artifact, version, classifier, extension
     OsDetector osdetector = project.extensions.getByName("osdetector") as OsDetector
-    List<String> parts = artifactParts(locator.artifact)
-    (groupId, artifact, version, classifier, extension) = [parts[0], parts[1], parts[2], parts[3], parts[4]]
-    classifier = classifier ?: osdetector.classifier
-    extension = extension ?: "exe"
-    version = version ?: ""
-    String notation = "$groupId:$artifact:$version:$classifier@${extension}"
-    project.dependencies.add(config.name, notation)
-    locator.resolve(config, "$groupId:$artifact:$version".toString())
+    Provider<List<String>> parts = locator.artifact.map { String spec -> artifactParts(spec) }
+    Provider<String> notation = parts.map { List<String> p ->
+      String classifier = p[3] ?: osdetector.classifier
+      String extension = p[4] ?: "exe"
+      String version = p[2] ?: ""
+      "${p[0]}:${p[1]}:${version}:${classifier}@${extension}".toString()
+    }
+    project.dependencies.addProvider(config.name, notation)
+    locator.resolve(config.get(), parts.map { List<String> p ->
+      "${p[0]}:${p[1]}:${p[2] ?: ''}".toString()
+    })
   }
 }
