@@ -130,8 +130,8 @@ publishing {
 // The Gradle plugin portal doesn't allow signature files.
 if (!gradle.startParameter.taskNames.intersect(['publishPlugins'])) {
     signing {
-        useGpgCmd()
-        required { isReleaseVersion }
+        // Kody builds (-kody) go to GitHub Packages and are not signed
+        required { isReleaseVersion && !version.endsWith('-kody') }
         sign publishing.publications.pluginMaven
     }
 }
