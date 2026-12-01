@@ -95,7 +95,8 @@ class ToolsLocator {
 
   private void resolveLocator(Project project, ExecutableLocator locator) {
     // create a project configuration dependency for the artifact
-    NamedDomainObjectProvider<Configuration> config = project.configurations.register("protobufToolsLocator_${locator.name}") { Configuration conf ->
+    String configName = "protobufToolsLocator_${locator.name}"
+    NamedDomainObjectProvider<Configuration> config = project.configurations.register(configName) { Configuration conf ->
       // `Configuration.setVisible(boolean)` is deprecated as of Gradle 9.8 (and inert since 9.0),
       if (GradleVersion.current() < GradleVersion.version('9.0')) {
         conf.visible = false
