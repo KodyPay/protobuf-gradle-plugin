@@ -70,10 +70,15 @@ class ExecutableLocator implements Named {
    */
   void setArtifact(String spec) {
     this.artifact.set(spec)
+    this.path.set((String) null)
   }
 
+  /**
+   * Same as {@link #setArtifact(String)}, resolved lazily when the tools are resolved.
+   */
   void setArtifact(Provider<String> spec) {
     this.artifact.set(spec)
+    this.path.set((String) null)
   }
 
   /**
@@ -81,13 +86,20 @@ class ExecutableLocator implements Named {
    */
   void setPath(String path) {
     this.path.set(path)
+    this.artifact.set((String) null)
   }
 
   void setPath(Provider<String> path) {
     this.path.set(path)
+    this.artifact.set((String) null)
   }
 
-  Provider<String> getArtifact() {
+  String getArtifact() {
+    return artifact.getOrNull()
+  }
+
+  @PackageScope
+  Provider<String> getArtifactProvider() {
     return artifact
   }
 
@@ -96,7 +108,7 @@ class ExecutableLocator implements Named {
   }
 
   boolean hasArtifact() {
-    this.artifact.isPresent()
+    return artifact.isPresent()
   }
 
   boolean hasPath() {

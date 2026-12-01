@@ -103,7 +103,7 @@ class ToolsLocator {
       conf.transitive = false
     }
     OsDetector osdetector = project.extensions.getByName("osdetector") as OsDetector
-    Provider<List<String>> parts = locator.artifact.map { String spec -> artifactParts(spec) }
+    Provider<List<String>> parts = locator.artifactProvider.map { String spec -> artifactParts(spec) }
     Provider<String> notation = parts.map { List<String> p ->
       String classifier = p[3] ?: osdetector.classifier
       String extension = p[4] ?: "exe"
