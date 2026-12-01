@@ -31,10 +31,10 @@ package com.google.protobuf.gradle
 import com.google.gradle.osdetector.OsDetector
 import groovy.transform.CompileStatic
 import org.gradle.api.NamedDomainObjectContainer
+import org.gradle.api.NamedDomainObjectProvider
 import org.gradle.api.Project
 import org.gradle.api.artifacts.Configuration
 import org.gradle.api.provider.Provider
-import org.gradle.api.provider.ProviderFactory
 import org.gradle.util.GradleVersion
 
 /**
@@ -46,7 +46,6 @@ class ToolsLocator {
   final ExecutableLocator protoc
   final NamedDomainObjectContainer<ExecutableLocator> plugins
 
-  private final ProviderFactory providerFactory
   static List<String> artifactParts(String artifactCoordinate) {
     String artifact
     String extension
@@ -70,7 +69,6 @@ class ToolsLocator {
   ToolsLocator(Project project) {
     protoc = new ExecutableLocator('protoc', project.objects)
     plugins = project.container(ExecutableLocator)
-    providerFactory = project.providers
   }
 
   /**
@@ -97,33 +95,26 @@ class ToolsLocator {
 
   private void resolveLocator(Project project, ExecutableLocator locator) {
     // create a project configuration dependency for the artifact
-    Provider<Configuration> config = project.configurations.register("protobufToolsLocator_${locator.name}") {
+    String configName = "protobufToolsLocator_${locator.name}"
+    NamedDomainObjectProvider<Configuration> config = project.configurations.register(configName) {
       Configuration conf ->
-      conf.visible = false
+      // `Configuration.setVisible(boolean)` is deprecated as of Gradle 9.8 (and inert since 9.0),
+      if (GradleVersion.current() < GradleVersion.version('9.0')) {
+        conf.visible = false
+      }
       conf.transitive = false
     }
-    String groupId, artifact, version, classifier, extension
     OsDetector osdetector = project.extensions.getByName("osdetector") as OsDetector
-
-    Provider provider = providerFactory.provider {
-      List<String> parts = artifactParts(locator.artifact)
-      (groupId, artifact, version, classifier, extension) = [parts[0], parts[1], parts[2], parts[3], parts[4]]
-      Map<String, String> notation = [
-              group:groupId,
-              name:artifact,
-              version:version,
-              classifier:classifier ?: osdetector.classifier,
-              ext:extension ?: 'exe',
-      ]
-      notation
+    Provider<List<String>> parts = locator.artifactProvider.map { String spec -> artifactParts(spec) }
+    Provider<String> notation = parts.map { List<String> p ->
+      String classifier = p[3] ?: osdetector.classifier
+      String extension = p[4] ?: "exe"
+      String version = p[2] ?: ""
+      "${p[0]}:${p[1]}:${version}:${classifier}@${extension}".toString()
     }
-    if (GradleVersion.current() < GradleVersion.version("6.7")) {
-      project.dependencies.add(config.name, provider.get())
-    } else {
-      project.dependencies.add(config.name, provider)
-    }
-    locator.resolve(config.get(), provider.map {
-      "$groupId:$artifact:$version".toString()
+    project.dependencies.addProvider(config.name, notation)
+    locator.resolve(config.get(), parts.map { List<String> p ->
+      "${p[0]}:${p[1]}:${p[2] ?: ''}".toString()
     })
   }
 }
